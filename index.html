@@ -8,11 +8,17 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png">
   
+  <!-- Tailwind CSS & Lucide Icons -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 
+  <!-- Library Export Excel (SheetJS) & Export PDF (jsPDF + AutoTable) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
   <style>
-    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: #f1f5f9; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
@@ -31,6 +37,16 @@
       height: 1.5rem;
       cursor: pointer;
       border-radius: 0.25rem;
+    }
+
+    /* Hilangkan panah spinner bawaan input number agar tampilan lebih bersih */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
     }
   </style>
 </head>
@@ -155,14 +171,14 @@
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-grow">
       
       <!-- Welcome Guru & Summary Honor -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
         <div class="md:col-span-2 bg-gradient-to-r from-blue-900 to-blue-800 rounded-xl p-6 text-white shadow-lg relative overflow-hidden">
           <div class="absolute right-0 top-0 opacity-10 transform translate-x-4 -translate-y-4">
             <i data-lucide="award" class="w-40 h-40"></i>
           </div>
           <h1 class="text-2xl font-bold mb-1 relative z-10">Ahlan wa Sahlan, Ustadz/ah <span id="welcome-guru-name" class="text-amber-400">Guru</span>!</h1>
           <p class="text-blue-200 relative z-10">Pembina Ekstrakurikuler <strong id="guru-ekskul-name" class="text-white">...</strong></p>
-          <div class="mt-4 pt-4 border-t border-blue-700 relative z-10 flex gap-4">
+          <div class="mt-4 pt-4 border-t border-blue-700 relative z-10 flex gap-6">
             <div>
               <p class="text-xs text-blue-300 uppercase tracking-wider">Total Siswa Aktif</p>
               <p class="text-2xl font-bold" id="guru-total-siswa">0</p>
@@ -180,8 +196,18 @@
         </div>
       </div>
 
-      <!-- Tabel Absensi -->
-      <div class="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
+      <!-- Navigasi Tab Pembina (Absensi & Penilaian) -->
+      <div class="bg-white p-1.5 rounded-xl shadow-sm border border-slate-200 inline-flex flex-wrap gap-2 mb-6 w-full sm:w-auto">
+        <button id="tab-btn-absensi" onclick="switchGuruTab('absensi')" class="flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-sm transition flex items-center justify-center gap-2 bg-blue-900 text-white shadow-sm">
+          <i data-lucide="clipboard-check" class="w-4 h-4"></i> Absensi Kehadiran
+        </button>
+        <button id="tab-btn-penilaian" onclick="switchGuruTab('penilaian')" class="flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-sm transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100">
+          <i data-lucide="graduation-cap" class="w-4 h-4"></i> Penilaian Semester
+        </button>
+      </div>
+
+      <!-- ================= PANEL 1: ABSENSI ================= -->
+      <div id="panel-guru-absensi" class="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden fade-in">
         <div class="bg-slate-50 px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-4">
           <h2 class="text-xl font-bold text-blue-900 flex items-center gap-2">
             <i data-lucide="clipboard-check" class="w-5 h-5 text-amber-500"></i> Form Kehadiran
@@ -189,7 +215,7 @@
           
           <div class="flex items-center gap-3 w-full sm:w-auto">
             <label class="text-sm font-semibold text-slate-600">Bulan:</label>
-            <select id="absen-bulan-select" class="px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white min-w-[150px]">
+            <select id="absen-bulan-select" class="px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white min-w-[150px] flex-grow sm:flex-grow-0">
               <!-- Digenerate via JS -->
             </select>
             <button id="btn-refresh-absen" class="p-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition" title="Refresh Absen Bulan Ini">
@@ -222,6 +248,78 @@
           </button>
         </div>
       </div>
+
+      <!-- ================= PANEL 2: PENILAIAN SEMESTER & EXPORT ================= -->
+      <div id="panel-guru-penilaian" class="hidden bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden fade-in">
+        <!-- Header Penilaian + Filter Semester + Tombol Export -->
+        <div class="bg-slate-50 px-6 py-4 border-b border-slate-200 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+          <div>
+            <h2 class="text-xl font-bold text-blue-900 flex items-center gap-2">
+              <i data-lucide="graduation-cap" class="w-5 h-5 text-amber-500"></i> Form Penilaian Semester
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Input nilai angka (0-100), predikat akan terisi otomatis dan dapat disesuaikan.</p>
+          </div>
+          
+          <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+            <div class="flex items-center gap-2 flex-grow sm:flex-grow-0">
+              <label for="nilai-semester-select" class="text-sm font-semibold text-slate-600 whitespace-nowrap">Periode:</label>
+              <select id="nilai-semester-select" class="px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white text-sm font-medium w-full sm:w-auto">
+                <option value="Semester 1 (Ganjil)">Semester 1 (Ganjil)</option>
+                <option value="Semester 2 (Genap)">Semester 2 (Genap)</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+              <button type="button" id="btn-export-excel" class="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold transition shadow-sm flex items-center justify-center gap-1.5">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Excel
+              </button>
+              <button type="button" id="btn-export-pdf" class="flex-1 sm:flex-none px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-bold transition shadow-sm flex items-center justify-center gap-1.5">
+                <i data-lucide="file-text" class="w-4 h-4"></i> PDF
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panduan Konversi Predikat -->
+        <div class="px-6 py-2.5 bg-blue-50/70 border-b border-blue-100 flex flex-wrap items-center gap-2 text-xs">
+          <span class="font-bold text-blue-900 mr-1 flex items-center gap-1">
+            <i data-lucide="info" class="w-3.5 h-3.5 text-blue-600"></i> Skala Predikat:
+          </span>
+          <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">A: 90–100 (Sangat Baik)</span>
+          <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-semibold">B: 80–89 (Baik)</span>
+          <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">C: 70–79 (Cukup)</span>
+          <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold">D: &lt;70 (Perlu Bimbingan)</span>
+        </div>
+
+        <!-- Tabel Input Penilaian -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-blue-900 text-white text-sm">
+                <th class="p-4 font-semibold w-12 text-center">No</th>
+                <th class="p-4 font-semibold min-w-[200px]">Nama Siswa</th>
+                <th class="p-4 font-semibold text-center w-32 border-l border-blue-800">Nilai (0-100)</th>
+                <th class="p-4 font-semibold text-center w-48 border-l border-blue-800">Predikat</th>
+                <th class="p-4 font-semibold min-w-[250px] border-l border-blue-800">Catatan / Deskripsi</th>
+              </tr>
+            </thead>
+            <tbody id="tabel-penilaian-body" class="text-sm">
+              <!-- Diisi via JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Footer Penilaian -->
+        <div class="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-3">
+          <p class="text-xs sm:text-sm text-slate-600 font-medium">
+            Status Pengisian: <strong id="nilai-progress-count" class="text-blue-900">0 / 0</strong> siswa telah dinilai
+          </p>
+          <button type="button" id="btn-simpan-penilaian" class="w-full sm:w-auto bg-blue-800 text-white px-6 py-2.5 rounded-lg font-bold hover:bg-blue-700 transition shadow-md flex items-center justify-center gap-2">
+            <i data-lucide="save" class="w-4 h-4"></i> Simpan Penilaian
+          </button>
+        </div>
+      </div>
+
     </main>
   </div>
 
@@ -314,7 +412,7 @@
   <script>
     lucide.createIcons();
 
-    // MASUKKAN URL APP SCRIPT TERBARU KAMU DI SINI
+    // URL APP SCRIPT MASTER TERBARU
     const GAS_URL = "https://script.google.com/macros/s/AKfycbyOi_DbiT3oJUJQb5itPaPA_2PrnuIDSd2cz5qzJTagA3FRxD9AdriKb-7bgSa9_u36KA/exec";
 
     let currentUser = null;
@@ -361,11 +459,11 @@
     // Modern Message Box / Toast (Menggantikan alert bawaan)
     function showMessage(msg, type = 'info') {
       const div = document.createElement('div');
-      const bg = type === 'error' ? 'bg-red-600' : 'bg-blue-800';
-      const icon = type === 'error' ? 'alert-circle' : 'check-circle-2';
+      const bg = type === 'error' ? 'bg-red-600' : (type === 'warning' ? 'bg-amber-600' : 'bg-blue-800');
+      const icon = type === 'error' ? 'alert-circle' : (type === 'warning' ? 'alert-triangle' : 'check-circle-2');
       
-      div.className = `fixed top-6 right-6 ${bg} text-white px-5 py-3 rounded-xl shadow-2xl z-[9999] fade-in flex items-center gap-3 border border-white/20 transition-all duration-300`;
-      div.innerHTML = `<i data-lucide="${icon}" class="w-5 h-5"></i> <span class="font-medium text-sm">${msg}</span>`;
+      div.className = `fixed top-6 right-6 ${bg} text-white px-5 py-3 rounded-xl shadow-2xl z-[9999] fade-in flex items-center gap-3 border border-white/20 transition-all duration-300 max-w-md`;
+      div.innerHTML = `<i data-lucide="${icon}" class="w-5 h-5 flex-shrink-0"></i> <span class="font-medium text-sm">${msg}</span>`;
       
       document.body.appendChild(div);
       lucide.createIcons();
@@ -375,6 +473,17 @@
         div.style.transform = 'translateY(-10px)';
         setTimeout(() => div.remove(), 300);
       }, 3500);
+    }
+
+    // Helper Escape HTML untuk keamanan atribut & teks
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
     }
 
     // === LOGIN PROSES ===
@@ -403,6 +512,9 @@
           document.getElementById('nav-user-name').innerText = currentUser.nama;
 
           if (currentUser.role === "guru") {
+            // Pastikan array penilaian selalu tersedia (fallback aman)
+            if (!Array.isArray(currentUser.penilaian)) currentUser.penilaian = [];
+
             // Tampilan Guru
             document.getElementById('nav-role-badge').innerText = "Pembina";
             document.getElementById('nav-user-desc').innerText = "Ekskul " + currentUser.ekskul;
@@ -445,8 +557,29 @@
     }
 
     // ==========================================
-    // LOGIKA DASHBOARD GURU (ABSENSI)
+    // LOGIKA DASHBOARD GURU (TAB SWITCHER, ABSENSI & PENILAIAN)
     // ==========================================
+    function switchGuruTab(tabName) {
+      const btnAbsen = document.getElementById('tab-btn-absensi');
+      const btnNilai = document.getElementById('tab-btn-penilaian');
+      const panelAbsen = document.getElementById('panel-guru-absensi');
+      const panelNilai = document.getElementById('panel-guru-penilaian');
+
+      if (tabName === 'absensi') {
+        btnAbsen.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-sm transition flex items-center justify-center gap-2 bg-blue-900 text-white shadow-sm";
+        btnNilai.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-sm transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100";
+        panelAbsen.classList.remove('hidden');
+        panelNilai.classList.add('hidden');
+      } else {
+        btnNilai.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-sm transition flex items-center justify-center gap-2 bg-blue-900 text-white shadow-sm";
+        btnAbsen.className = "flex-1 sm:flex-none px-5 py-2.5 rounded-lg font-bold text-sm transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-100";
+        panelAbsen.classList.add('hidden');
+        panelNilai.classList.remove('hidden');
+        renderTabelPenilaian();
+      }
+      lucide.createIcons();
+    }
+
     function initDashboardGuru() {
       document.getElementById('welcome-guru-name').innerText = currentUser.nama;
       document.getElementById('guru-ekskul-name').innerText = currentUser.ekskul;
@@ -460,47 +593,48 @@
       });
       
       const namaBulanIndo = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-      const bulanSekarang = namaBulanIndo[new Date().getMonth()];
-      if(currentAcademicMonths.includes(bulanSekarang)) {
+      const currentMonthIdx = new Date().getMonth();
+      const bulanSekarang = namaBulanIndo[currentMonthIdx];
+      if (currentAcademicMonths.includes(bulanSekarang)) {
         selectBulan.value = bulanSekarang;
       } else {
-        selectBulan.value = "Juli"; // Fallback
+        selectBulan.value = "Juli";
       }
 
+      // Default Semester otomatis berdasarkan bulan saat ini (Jul-Des = Semester 1, Jan-Jun = Semester 2)
+      const selectSemester = document.getElementById('nilai-semester-select');
+      selectSemester.value = (currentMonthIdx >= 6) ? "Semester 1 (Ganjil)" : "Semester 2 (Genap)";
+
+      // Mulai selalu di Tab Absensi
+      switchGuruTab('absensi');
       renderTabelAbsen();
+      renderTabelPenilaian();
     }
 
     document.getElementById('absen-bulan-select').addEventListener('change', renderTabelAbsen);
     document.getElementById('btn-refresh-absen').addEventListener('click', renderTabelAbsen);
+    document.getElementById('nilai-semester-select').addEventListener('change', renderTabelPenilaian);
 
-    // FUNGSI PERHITUNGAN HONOR DINAMIS
+    // FUNGSI PERHITUNGAN HONOR DINAMIS & RENDER TABEL ABSENSI
     function renderTabelAbsen() {
       const tbody = document.getElementById('tabel-absen-body');
       const bulanPilih = document.getElementById('absen-bulan-select').value;
       tbody.innerHTML = '';
 
-      // --- LOGIKA HITUNG HONOR BARU ---
+      // --- LOGIKA HITUNG HONOR ---
       let honorBulanIni = 0;
       let namaEkskul = currentUser.ekskul.toLowerCase();
       
-      // Jika ekskul adalah Robotic atau Panahan
       if (namaEkskul.includes('robotic') || namaEkskul.includes('robotik') || namaEkskul.includes('panahan')) {
         let siswaAktifBulanIni = new Set();
-        
         currentUser.absensi.forEach(a => {
-          // Cari anak yang hadir minimal 1 kali di bulan terpilih
           if (a.bulan === bulanPilih && a.status === "Hadir") {
             siswaAktifBulanIni.add(a.siswa);
           }
         });
-        
-        // 135rb per anak yang hadir minimal 1x
         honorBulanIni = siswaAktifBulanIni.size * 135000; 
-      } 
-      // Jika ekskul lain (Science, Futsal, dll)
-      else {
-        let tarifPerHadir = currentUser.tarifHonor || 20000; // Tarik dari database, fallback 20k
-        
+      } else {
+        let tarifPerHadir = currentUser.tarifHonor || 20000;
         currentUser.absensi.forEach(a => {
           if (a.bulan === bulanPilih && a.status === "Hadir") {
             honorBulanIni += tarifPerHadir;
@@ -509,7 +643,6 @@
       }
 
       document.getElementById('guru-total-honor').innerText = "Rp " + honorBulanIni.toLocaleString('id-ID');
-      // --------------------------------
 
       if (currentUser.siswa.length === 0) {
         tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-500">Belum ada siswa aktif di ekskul ini.</td></tr>`;
@@ -518,11 +651,9 @@
 
       // Render Baris per Siswa
       currentUser.siswa.forEach((siswaObj, index) => {
-        // Ambil nama dan kelas dari format data terbaru
         const namaSiswa = typeof siswaObj === 'object' ? siswaObj.nama : siswaObj;
         const kelasSiswa = typeof siswaObj === 'object' ? siswaObj.kelas : "-";
 
-        // Cari history absen siswa ini di bulan yang dipilih
         const historyW1 = currentUser.absensi.find(a => a.siswa === namaSiswa && a.bulan === bulanPilih && a.minggu === "Week 1");
         const historyW2 = currentUser.absensi.find(a => a.siswa === namaSiswa && a.bulan === bulanPilih && a.minggu === "Week 2");
         const historyW3 = currentUser.absensi.find(a => a.siswa === namaSiswa && a.bulan === bulanPilih && a.minggu === "Week 3");
@@ -539,8 +670,8 @@
           <td class="p-4 text-center text-slate-500 align-middle">${index + 1}</td>
           <td class="p-4 align-middle">
             <div class="flex flex-col">
-              <span class="font-semibold text-blue-900" data-siswa="${namaSiswa}">${namaSiswa}</span>
-              <span class="text-[11px] text-slate-500 font-medium tracking-wide mt-0.5">${kelasSiswa}</span>
+              <span class="font-semibold text-blue-900" data-siswa="${escapeHtml(namaSiswa)}">${escapeHtml(namaSiswa)}</span>
+              <span class="text-[11px] text-slate-500 font-medium tracking-wide mt-0.5">${escapeHtml(kelasSiswa)}</span>
             </div>
           </td>
           <td class="p-4 text-center border-l border-slate-100 align-middle"><input type="checkbox" class="absen-checkbox accent-blue-600 w1" ${ckW1}></td>
@@ -557,7 +688,7 @@
       const bulanPilih = document.getElementById('absen-bulan-select').value;
       const barisSiswa = document.querySelectorAll('#tabel-absen-body tr');
       
-      if(barisSiswa.length === 0 || barisSiswa[0].cells.length === 1) return; // Jika kosong
+      if (barisSiswa.length === 0 || barisSiswa[0].cells.length === 1) return;
 
       showLoader('Menyimpan Absensi...');
       
@@ -565,17 +696,16 @@
       barisSiswa.forEach(tr => {
         const spanSiswa = tr.querySelector('span[data-siswa]');
         if (spanSiswa) {
-            const namaSiswa = spanSiswa.getAttribute('data-siswa');
-            const isW1 = tr.querySelector('.w1').checked;
-            const isW2 = tr.querySelector('.w2').checked;
-            const isW3 = tr.querySelector('.w3').checked;
-            const isW4 = tr.querySelector('.w4').checked;
+          const namaSiswa = spanSiswa.getAttribute('data-siswa');
+          const isW1 = tr.querySelector('.w1').checked;
+          const isW2 = tr.querySelector('.w2').checked;
+          const isW3 = tr.querySelector('.w3').checked;
+          const isW4 = tr.querySelector('.w4').checked;
 
-            // Kumpulkan data ke array untuk dikirim ke server
-            payloadAbsen.push({ siswa: namaSiswa, minggu: "Week 1", status: isW1 ? "Hadir" : "Alpha" });
-            payloadAbsen.push({ siswa: namaSiswa, minggu: "Week 2", status: isW2 ? "Hadir" : "Alpha" });
-            payloadAbsen.push({ siswa: namaSiswa, minggu: "Week 3", status: isW3 ? "Hadir" : "Alpha" });
-            payloadAbsen.push({ siswa: namaSiswa, minggu: "Week 4", status: isW4 ? "Hadir" : "Alpha" });
+          payloadAbsen.push({ siswa: namaSiswa, minggu: "Week 1", status: isW1 ? "Hadir" : "Alpha" });
+          payloadAbsen.push({ siswa: namaSiswa, minggu: "Week 2", status: isW2 ? "Hadir" : "Alpha" });
+          payloadAbsen.push({ siswa: namaSiswa, minggu: "Week 3", status: isW3 ? "Hadir" : "Alpha" });
+          payloadAbsen.push({ siswa: namaSiswa, minggu: "Week 4", status: isW4 ? "Hadir" : "Alpha" });
         }
       });
 
@@ -593,14 +723,12 @@
         const result = await response.json();
 
         if (result.status === "success") {
-          // Update data lokal agar saat ganti bulan tidak hilang
           payloadAbsen.forEach(item => {
             let exist = currentUser.absensi.find(a => a.siswa === item.siswa && a.bulan === bulanPilih && a.minggu === item.minggu);
-            if(exist) exist.status = item.status;
+            if (exist) exist.status = item.status;
             else currentUser.absensi.push({ bulan: bulanPilih, minggu: item.minggu, siswa: item.siswa, status: item.status });
           });
 
-          // --- REKALKULASI HONOR SETELAH SIMPAN ---
           let totalHonorBaru = 0;
           let namaEkskul = currentUser.ekskul.toLowerCase();
           
@@ -613,13 +741,11 @@
           } else {
             let tarifPerHadir = currentUser.tarifHonor || 20000;
             currentUser.absensi.forEach(a => { 
-              if(a.bulan === bulanPilih && a.status === "Hadir") totalHonorBaru += tarifPerHadir; 
+              if (a.bulan === bulanPilih && a.status === "Hadir") totalHonorBaru += tarifPerHadir; 
             });
           }
           
           document.getElementById('guru-total-honor').innerText = "Rp " + totalHonorBaru.toLocaleString('id-ID');
-          // ----------------------------------------
-
           hideLoader();
           showMessage(`Absensi bulan ${bulanPilih} berhasil disimpan!`);
         } else {
@@ -627,6 +753,450 @@
         }
       } catch (error) {
         hideLoader(); showMessage("Terjadi kesalahan jaringan.", 'error');
+      }
+    });
+
+    // ==========================================
+    // LOGIKA PENILAIAN SEMESTER (INPUT, SIMPAN, EXPORT EXCEL & PDF)
+    // ==========================================
+    
+    // Konversi otomatis angka ke predikat
+    function hitungPredikatOtomatis(nilaiRaw) {
+      if (nilaiRaw === "" || nilaiRaw === null || nilaiRaw === undefined) return "";
+      const n = Number(nilaiRaw);
+      if (isNaN(n)) return "";
+      if (n >= 90) return "A (Sangat Baik)";
+      if (n >= 80) return "B (Baik)";
+      if (n >= 70) return "C (Cukup)";
+      return "D (Perlu Bimbingan)";
+    }
+
+    // Beri warna dinamis pada select predikat agar mudah dibaca pembina
+    function applyPredikatStyle(selectEl) {
+      const val = selectEl.value;
+      selectEl.classList.remove(
+        'bg-emerald-50', 'text-emerald-800', 'border-emerald-300',
+        'bg-blue-50', 'text-blue-800', 'border-blue-300',
+        'bg-amber-50', 'text-amber-800', 'border-amber-300',
+        'bg-rose-50', 'text-rose-800', 'border-rose-300',
+        'bg-white', 'text-slate-600', 'border-slate-300'
+      );
+
+      if (val.startsWith('A')) {
+        selectEl.classList.add('bg-emerald-50', 'text-emerald-800', 'border-emerald-300');
+      } else if (val.startsWith('B')) {
+        selectEl.classList.add('bg-blue-50', 'text-blue-800', 'border-blue-300');
+      } else if (val.startsWith('C')) {
+        selectEl.classList.add('bg-amber-50', 'text-amber-800', 'border-amber-300');
+      } else if (val.startsWith('D')) {
+        selectEl.classList.add('bg-rose-50', 'text-rose-800', 'border-rose-300');
+      } else {
+        selectEl.classList.add('bg-white', 'text-slate-600', 'border-slate-300');
+      }
+    }
+
+    // Update counter siswa yang sudah dinilai
+    function updateNilaiProgress() {
+      const rows = document.querySelectorAll('#tabel-penilaian-body tr[data-row-nilai]');
+      let terisi = 0;
+      rows.forEach(tr => {
+        const nilaiVal = tr.querySelector('.input-nilai').value.trim();
+        const predikatVal = tr.querySelector('.select-predikat').value.trim();
+        if (nilaiVal !== "" || predikatVal !== "") terisi++;
+      });
+      document.getElementById('nilai-progress-count').innerText = `${terisi} / ${rows.length}`;
+    }
+
+    // Render Tabel Penilaian per Semester
+    function renderTabelPenilaian() {
+      const tbody = document.getElementById('tabel-penilaian-body');
+      const semesterPilih = document.getElementById('nilai-semester-select').value;
+      tbody.innerHTML = '';
+
+      if (!currentUser || currentUser.siswa.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-slate-500">Belum ada siswa aktif di ekskul ini.</td></tr>`;
+        document.getElementById('nilai-progress-count').innerText = "0 / 0";
+        return;
+      }
+
+      const listPenilaian = currentUser.penilaian || [];
+
+      currentUser.siswa.forEach((siswaObj, index) => {
+        const namaSiswa = typeof siswaObj === 'object' ? siswaObj.nama : siswaObj;
+        const kelasSiswa = typeof siswaObj === 'object' ? siswaObj.kelas : "-";
+
+        // Cari history penilaian siswa ini di semester yang dipilih
+        const existing = listPenilaian.find(p =>
+          p.siswa && p.siswa.toLowerCase() === namaSiswa.toLowerCase() &&
+          p.semester === semesterPilih
+        );
+
+        const nilaiVal = existing && existing.nilai !== undefined && existing.nilai !== null ? existing.nilai : "";
+        const predikatVal = existing && existing.predikat ? existing.predikat : hitungPredikatOtomatis(nilaiVal);
+        const catatanVal = existing && existing.catatan ? existing.catatan : "";
+
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-row-nilai', 'true');
+        tr.className = "border-b border-slate-100 hover:bg-slate-50/80 transition";
+        tr.innerHTML = `
+          <td class="p-3.5 text-center text-slate-500 align-middle font-medium">${index + 1}</td>
+          <td class="p-3.5 align-middle">
+            <div class="flex flex-col">
+              <span class="font-semibold text-blue-900 nilai-nama" data-siswa="${escapeHtml(namaSiswa)}">${escapeHtml(namaSiswa)}</span>
+              <span class="text-[11px] text-slate-500 font-medium tracking-wide mt-0.5 nilai-kelas" data-kelas="${escapeHtml(kelasSiswa)}">${escapeHtml(kelasSiswa)}</span>
+            </div>
+          </td>
+          <td class="p-3.5 text-center border-l border-slate-100 align-middle">
+            <input 
+              type="number" min="0" max="100" step="1" 
+              value="${escapeHtml(nilaiVal)}" 
+              placeholder="0-100"
+              class="input-nilai w-24 text-center px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none font-bold text-blue-950 bg-white"
+            />
+          </td>
+          <td class="p-3.5 text-center border-l border-slate-100 align-middle">
+            <select class="select-predikat w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none font-semibold text-xs sm:text-sm transition">
+              <option value="">-- Pilih --</option>
+              <option value="A (Sangat Baik)" ${predikatVal === "A (Sangat Baik)" || predikatVal === "A" ? "selected" : ""}>A (Sangat Baik)</option>
+              <option value="B (Baik)" ${predikatVal === "B (Baik)" || predikatVal === "B" ? "selected" : ""}>B (Baik)</option>
+              <option value="C (Cukup)" ${predikatVal === "C (Cukup)" || predikatVal === "C" ? "selected" : ""}>C (Cukup)</option>
+              <option value="D (Perlu Bimbingan)" ${predikatVal === "D (Perlu Bimbingan)" || predikatVal === "D" ? "selected" : ""}>D (Perlu Bimbingan)</option>
+            </select>
+          </td>
+          <td class="p-3.5 border-l border-slate-100 align-middle">
+            <input 
+              type="text" 
+              value="${escapeHtml(catatanVal)}" 
+              placeholder="Contoh: Sangat aktif & disiplin dalam latihan"
+              class="input-catatan w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm bg-white"
+            />
+          </td>
+        `;
+
+        const inputNilai = tr.querySelector('.input-nilai');
+        const selectPredikat = tr.querySelector('.select-predikat');
+
+        applyPredikatStyle(selectPredikat);
+
+        // Event otomatis saat pembina mengetik angka nilai
+        inputNilai.addEventListener('input', () => {
+          let val = inputNilai.value;
+          if (val !== "") {
+            let num = Number(val);
+            if (num > 100) { num = 100; inputNilai.value = 100; }
+            if (num < 0) { num = 0; inputNilai.value = 0; }
+            selectPredikat.value = hitungPredikatOtomatis(num);
+          } else {
+            selectPredikat.value = "";
+          }
+          applyPredikatStyle(selectPredikat);
+          updateNilaiProgress();
+        });
+
+        selectPredikat.addEventListener('change', () => {
+          applyPredikatStyle(selectPredikat);
+          updateNilaiProgress();
+        });
+
+        tbody.appendChild(tr);
+      });
+
+      updateNilaiProgress();
+    }
+
+    // Ambil data penilaian saat ini langsung dari tabel (untuk Simpan & Export)
+    function collectPenilaianFromTable() {
+      const rows = document.querySelectorAll('#tabel-penilaian-body tr[data-row-nilai]');
+      const dataList = [];
+
+      rows.forEach((tr, idx) => {
+        const nama = tr.querySelector('.nilai-nama').getAttribute('data-siswa');
+        const kelas = tr.querySelector('.nilai-kelas').getAttribute('data-kelas');
+        const nilaiRaw = tr.querySelector('.input-nilai').value.trim();
+        const predikat = tr.querySelector('.select-predikat').value.trim();
+        const catatan = tr.querySelector('.input-catatan').value.trim();
+
+        dataList.push({
+          no: idx + 1,
+          siswa: nama,
+          kelas: kelas,
+          nilai: nilaiRaw !== "" ? Number(nilaiRaw) : "",
+          predikat: predikat,
+          catatan: catatan
+        });
+      });
+
+      return dataList;
+    }
+
+    // Simpan Penilaian ke Google Sheets (Backend)
+    document.getElementById('btn-simpan-penilaian').addEventListener('click', async () => {
+      const semesterPilih = document.getElementById('nilai-semester-select').value;
+      const payloadPenilaian = collectPenilaianFromTable();
+
+      if (payloadPenilaian.length === 0) {
+        showMessage("Tidak ada data siswa untuk disimpan.", "warning");
+        return;
+      }
+
+      showLoader('Menyimpan Penilaian...');
+
+      try {
+        const payload = {
+          action: "save_penilaian",
+          ekskul: currentUser.ekskul,
+          semester: semesterPilih,
+          penilaian: payloadPenilaian
+        };
+
+        const response = await fetch(GAS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+
+        if (result.status === "success") {
+          // Sinkronkan state lokal agar pindah semester tidak kehilangan data
+          if (!Array.isArray(currentUser.penilaian)) currentUser.penilaian = [];
+          payloadPenilaian.forEach(item => {
+            const existing = currentUser.penilaian.find(p =>
+              p.siswa && p.siswa.toLowerCase() === item.siswa.toLowerCase() &&
+              p.semester === semesterPilih
+            );
+            if (existing) {
+              existing.kelas = item.kelas;
+              existing.nilai = item.nilai;
+              existing.predikat = item.predikat;
+              existing.catatan = item.catatan;
+            } else {
+              currentUser.penilaian.push({
+                semester: semesterPilih,
+                siswa: item.siswa,
+                kelas: item.kelas,
+                nilai: item.nilai,
+                predikat: item.predikat,
+                catatan: item.catatan
+              });
+            }
+          });
+
+          hideLoader();
+          showMessage(`Penilaian ${semesterPilih} berhasil disimpan ke database!`);
+        } else {
+          hideLoader();
+          showMessage("Gagal menyimpan penilaian: " + (result.message || "Pastikan Apps Script sudah diperbarui."), "error");
+        }
+      } catch (error) {
+        hideLoader();
+        showMessage("Terjadi kesalahan jaringan saat menyimpan penilaian.", "error");
+      }
+    });
+
+    // Helper nama file yang aman
+    function sanitizeFilename(name) {
+      return name.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_');
+    }
+
+    // Helper format tanggal Indonesia untuk laporan
+    function getTanggalIndoHariIni() {
+      return new Date().toLocaleDateString('id-ID', {
+        day: 'numeric', month: 'long', year: 'numeric'
+      });
+    }
+
+    // === EXPORT REPORT KE EXCEL (.XLSX) ===
+    document.getElementById('btn-export-excel').addEventListener('click', () => {
+      try {
+        if (typeof XLSX === 'undefined') {
+          showMessage("Library Excel belum termuat. Periksa koneksi internet Anda.", "error");
+          return;
+        }
+
+        const semesterPilih = document.getElementById('nilai-semester-select').value;
+        const rowsData = collectPenilaianFromTable();
+
+        if (rowsData.length === 0) {
+          showMessage("Belum ada data siswa untuk diekspor.", "warning");
+          return;
+        }
+
+        const tglCetak = getTanggalIndoHariIni();
+
+        // Susun array baris untuk Sheet Excel
+        const wsData = [
+          ["LAPORAN PENILAIAN EKSTRAKURIKULER"],
+          ["AL WILDAN ISLAMIC SCHOOL 15 BEKASI"],
+          [],
+          ["Ekstrakurikuler", ": " + currentUser.ekskul],
+          ["Pembina", ": " + currentUser.nama],
+          ["Periode", ": " + semesterPilih],
+          ["Tanggal Cetak", ": " + tglCetak],
+          [],
+          ["No", "Nama Siswa", "Kelas", "Nilai", "Predikat", "Catatan / Deskripsi"]
+        ];
+
+        rowsData.forEach(item => {
+          wsData.push([
+            item.no,
+            item.siswa,
+            item.kelas,
+            item.nilai !== "" ? item.nilai : "-",
+            item.predikat || "-",
+            item.catatan || "-"
+          ]);
+        });
+
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+        // Atur lebar kolom agar rapi saat dibuka di Microsoft Excel
+        ws['!cols'] = [
+          { wch: 6 },   // No
+          { wch: 32 },  // Nama Siswa
+          { wch: 15 },  // Kelas
+          { wch: 10 },  // Nilai
+          { wch: 22 },  // Predikat
+          { wch: 42 }   // Catatan / Deskripsi
+        ];
+
+        // Merge sel untuk judul atas
+        ws['!merges'] = [
+          { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
+          { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }
+        ];
+
+        XLSX.utils.book_append_sheet(wb, ws, "Penilaian");
+        const filename = `Laporan_Penilaian_${sanitizeFilename(currentUser.ekskul)}_${sanitizeFilename(semesterPilih)}.xlsx`;
+        XLSX.writeFile(wb, filename);
+
+        showMessage("Report Excel (.xlsx) berhasil diunduh!");
+      } catch (err) {
+        console.error(err);
+        showMessage("Gagal membuat file Excel: " + err.message, "error");
+      }
+    });
+
+    // === EXPORT REPORT KE PDF (.PDF) ===
+    document.getElementById('btn-export-pdf').addEventListener('click', () => {
+      try {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showMessage("Library PDF belum termuat. Periksa koneksi internet Anda.", "error");
+          return;
+        }
+
+        const semesterPilih = document.getElementById('nilai-semester-select').value;
+        const rowsData = collectPenilaianFromTable();
+
+        if (rowsData.length === 0) {
+          showMessage("Belum ada data siswa untuk diekspor.", "warning");
+          return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const tglCetak = getTanggalIndoHariIni();
+
+        // Kop Laporan Resmi
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(14);
+        doc.setTextColor(30, 58, 138); // Blue-900
+        doc.text("AL WILDAN ISLAMIC SCHOOL 15 BEKASI", pageWidth / 2, 18, { align: "center" });
+
+        doc.setFontSize(11);
+        doc.setTextColor(51, 65, 85); // Slate-700
+        doc.text("LAPORAN PENILAIAN KEGIATAN EKSTRAKURIKULER", pageWidth / 2, 24.5, { align: "center" });
+
+        // Garis Pemisah Kop (Biru & Kuning Emas)
+        doc.setDrawColor(30, 58, 138);
+        doc.setLineWidth(0.8);
+        doc.line(14, 28, pageWidth - 14, 28);
+        doc.setDrawColor(251, 191, 36);
+        doc.setLineWidth(0.4);
+        doc.line(14, 29.2, pageWidth - 14, 29.2);
+
+        // Informasi Metadata
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        doc.setTextColor(30, 41, 59);
+
+        doc.text("Ekstrakurikuler", 14, 37);
+        doc.text(": " + currentUser.ekskul, 46, 37);
+
+        doc.text("Pembina", 14, 43);
+        doc.text(": " + currentUser.nama, 46, 43);
+
+        doc.text("Periode", 125, 37);
+        doc.text(": " + semesterPilih, 145, 37);
+
+        doc.text("Tanggal", 125, 43);
+        doc.text(": " + tglCetak, 145, 43);
+
+        // Tabel Nilai dengan AutoTable
+        const tableBody = rowsData.map(item => [
+          item.no,
+          item.siswa,
+          item.kelas,
+          item.nilai !== "" ? String(item.nilai) : "-",
+          item.predikat || "-",
+          item.catatan || "-"
+        ]);
+
+        doc.autoTable({
+          startY: 50,
+          head: [["No", "Nama Siswa", "Kelas", "Nilai", "Predikat", "Catatan / Deskripsi"]],
+          body: tableBody,
+          theme: "grid",
+          headStyles: {
+            fillColor: [30, 58, 138],
+            textColor: [255, 255, 255],
+            fontStyle: "bold",
+            halign: "center",
+            fontSize: 9
+          },
+          bodyStyles: {
+            fontSize: 9,
+            textColor: [30, 41, 59],
+            valign: "middle"
+          },
+          alternateRowStyles: {
+            fillColor: [248, 250, 252]
+          },
+          columnStyles: {
+            0: { halign: "center", cellWidth: 11 },
+            1: { halign: "left", cellWidth: 48 },
+            2: { halign: "center", cellWidth: 22 },
+            3: { halign: "center", cellWidth: 15, fontStyle: "bold" },
+            4: { halign: "center", cellWidth: 32 },
+            5: { halign: "left" }
+          },
+          margin: { left: 14, right: 14 }
+        });
+
+        // Blok Tanda Tangan Pembina
+        let finalY = doc.lastAutoTable.finalY + 14;
+        if (finalY > 250) {
+          doc.addPage();
+          finalY = 25;
+        }
+
+        const ttdX = pageWidth - 68;
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        doc.text(`Bekasi, ${tglCetak}`, ttdX, finalY);
+        doc.text("Pembina Ekstrakurikuler,", ttdX, finalY + 6);
+
+        doc.setFont("helvetica", "bold");
+        doc.text(currentUser.nama, ttdX, finalY + 26);
+
+        const filename = `Laporan_Penilaian_${sanitizeFilename(currentUser.ekskul)}_${sanitizeFilename(semesterPilih)}.pdf`;
+        doc.save(filename);
+
+        showMessage("Report PDF (.pdf) berhasil diunduh!");
+      } catch (err) {
+        console.error(err);
+        showMessage("Gagal membuat file PDF: " + err.message, "error");
       }
     });
 
@@ -649,7 +1219,7 @@
       let aktifCount = 0;
 
       currentUser.ekskul.forEach(eks => {
-        if(eks.status !== 'Aktif') return; 
+        if (eks.status !== 'Aktif') return; 
         aktifCount++;
 
         const card = document.createElement('div');
@@ -678,7 +1248,7 @@
         container.appendChild(card);
       });
 
-      if(aktifCount === 0) container.innerHTML = '<div class="col-span-full p-8 text-center border-2 border-dashed border-slate-200 rounded-xl text-slate-500">Kamu tidak memiliki ekstrakurikuler yang aktif saat ini.</div>';
+      if (aktifCount === 0) container.innerHTML = '<div class="col-span-full p-8 text-center border-2 border-dashed border-slate-200 rounded-xl text-slate-500">Kamu tidak memiliki ekstrakurikuler yang aktif saat ini.</div>';
       lucide.createIcons();
     }
 
@@ -687,7 +1257,7 @@
       container.innerHTML = '';
       
       currentUser.ekskul.forEach(eks => {
-        if(eks.status !== 'Aktif') return;
+        if (eks.status !== 'Aktif') return;
 
         const tagihanBelum = eks.pembayaran.belum;
         const tagihanLunas = eks.pembayaran.lunas;
@@ -734,7 +1304,7 @@
       const warningBox = document.getElementById('keluar-warning');
       const btnConfirm = document.getElementById('btn-confirm-keluar');
 
-      if(ekskul.biaya > 0 && ekskul.pembayaran.belum.length > 0) {
+      if (ekskul.biaya > 0 && ekskul.pembayaran.belum.length > 0) {
         warningBox.classList.remove('hidden');
         document.getElementById('keluar-tunggakan').innerText = ekskul.pembayaran.belum.join(', ');
         btnConfirm.disabled = true;
@@ -759,12 +1329,12 @@
         const payload = { action: "keluar", ekskulId: selectedEkskulForAction.id };
         const response = await fetch(GAS_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(payload) });
         const result = await response.json();
-        if(result.status === "success") {
+        if (result.status === "success") {
           selectedEkskulForAction.status = "Non-Aktif";
           renderEkskulStatus(); renderPaymentStatus();
           hideLoader(); setTimeout(() => showMessage("Berhasil keluar dari " + selectedEkskulForAction.nama), 300);
         } else { hideLoader(); showMessage("Gagal: " + result.message, 'error'); }
-      } catch(error) { hideLoader(); showMessage("Gagal terhubung.", 'error'); }
+      } catch (error) { hideLoader(); showMessage("Gagal terhubung.", 'error'); }
     });
 
     function openModalBayar(ekskulId) {
@@ -790,7 +1360,8 @@
       e.preventDefault();
       const file = document.getElementById('bayar-bukti').files[0];
       const bln = document.getElementById('bayar-bulan').value;
-      if(!bln) { showMessage("Pilih bulan!", 'error'); return; } if(!file) { showMessage("Upload bukti!", 'error'); return; }
+      if (!bln) { showMessage("Pilih bulan!", 'error'); return; }
+      if (!file) { showMessage("Upload bukti!", 'error'); return; }
 
       closeModal('modal-bayar'); showLoader('Mengupload...');
       try {
@@ -801,7 +1372,7 @@
         };
         const response = await fetch(GAS_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(payload) });
         const result = await response.json();
-        if(result.status === "success") {
+        if (result.status === "success") {
           selectedEkskulForAction.pembayaran.belum = selectedEkskulForAction.pembayaran.belum.filter(b => b !== bln);
           selectedEkskulForAction.pembayaran.lunas.push(bln);
           renderPaymentStatus();
